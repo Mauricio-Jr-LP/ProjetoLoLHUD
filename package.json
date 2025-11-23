@@ -1,0 +1,20 @@
+{
+  "name": "projetololhud",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "axios": "^1.13.2",
+    "electron": "^39.2.3"
+  },
+  "devDependencies": {
+    "electron-reloader": "^1.2.3"
+  }
+}

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        /* --- BASE --- */
+        body { 
+            background-color: transparent; margin: 0; 
+            font-family: 'Segoe UI', sans-serif; color: white; 
+            height: 100vh; width: 100vw; overflow: hidden; 
+            user-select: none; pointer-events: none;
+        }
+
+        /* --- MENU DE CONFIGURAÇÃO (Ranges Aumentados) --- */
+        #config-panel {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(10, 10, 10, 0.95); border: 1px solid #c8aa6e;
+            border-radius: 8px; padding: 15px; width: 320px;
+            display: none; flex-direction: column; gap: 15px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8); pointer-events: auto; z-index: 9999;
+        }
+        #config-panel.active { display: flex; }
+
+        .drag-handle {
+            background: #333; color: #ffd700; text-align: center; padding: 8px;
+            font-weight: bold; font-size: 12px; cursor: move; border-radius: 4px;
+            border: 1px dashed #555; text-transform: uppercase;
+        }
+        .drag-handle:hover { background: #444; border-color: #ffd700; }
+
+        .control-group { display: flex; flex-direction: column; gap: 5px; }
+        .control-label { font-size: 11px; color: #aaa; display: flex; justify-content: space-between; }
+        input[type=range] { width: 100%; cursor: pointer; accent-color: #c8aa6e; }
+
+        .btn-row { display: flex; gap: 10px; margin-top: 5px; }
+        .btn { flex: 1; padding: 8px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; color: white; }
+        .btn-save { background: #28a745; } .btn-save:hover { background: #218838; }
+
+        /* BOTÃO FLUTUANTE */
+        #open-config {
+            position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.8); color: #ddd; border: 1px solid #444; border-top: none;
+            padding: 5px 20px; cursor: pointer; font-size: 12px; border-radius: 0 0 8px 8px;
+            pointer-events: auto; z-index: 9000; transition: top 0.2s;
+        }
+        #open-config:hover { background: #333; color: #fff; }
+
+        /* --- CONTAINERS --- */
+        .team-container {
+            position: absolute;
+            display: flex; flex-direction: column;
+            /* Controlados via JS */
+        }
+
+        /* ÂNCORA MESTRA (Ponto Zero) */
+        #master-anchor {
+            position: absolute; width: 1px; height: 1px;
+            top: 50%; left: 50%; pointer-events: none;
+        }
+
+        /* --- WIDGET (MOLDURA) --- */
+        .player-widget {
+            display: flex; align-items: center; gap: 5px;
+            opacity: 0.95; transition: opacity 0.2s;
+        }
+        
+        /* Azul: [Buraco] -> [Dados] */
+        .widget-blue { flex-direction: row; }
+        
+        /* Vermelho: [Dados] <- [Buraco] */
+        .widget-red { flex-direction: row-reverse; text-align: right; }
+        .widget-red .stats-row, .widget-red .items-grid { justify-content: flex-end; }
+        .widget-red .vision-row { flex-direction: row-reverse; }
+
+        /* O BURACO TRANSPARENTE */
+        .portrait-hole {
+            width: 50px; height: 50px;
+            border-radius: 50%; flex-shrink: 0; position: relative;
+            background: transparent; 
+        }
+        /* Borda de edição para ajudar a alinhar */
+        body.is-editing .portrait-hole { border: 2px dashed yellow; background: rgba(255, 255, 0, 0.1); }
+
+        /* TIMER DE MORTE */
+        .death-timer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); border-radius: 50%;
+            display: none; justify-content: center; align-items: center;
+            color: #ff3333; font-weight: 900; font-size: 20px;
+            text-shadow: 0 0 5px #000; border: 2px solid #f00;
+        }
+
+        /* PAINEL DE DADOS */
+        .data-panel {
+            background: rgba(13, 16, 23, 0.95);
+            border: 1px solid #444; border-radius: 4px;
+            padding: 4px; display: flex; flex-direction: column; gap: 2px;
+            min-width: 130px; box-shadow: 0 2px 8px rgba(0,0,0,0.8);
+        }
+        .widget-blue .data-panel { border-left: 3px solid #0ac8b9; }
+        .widget-red .data-panel { border-right: 3px solid #ff3e3e; }
+
+        /* STATS */
+        .stats-row { display: flex; gap: 8px; font-size: 10px; font-weight: bold; color: #ccc; align-items: center; }
+        .cs-val { color: #aaa; font-weight: normal; } .gold-val { color: #eebb44; font-family: monospace; }
+        
+        /* VISÃO */
+        .vision-row { 
+            display: flex; align-items: center; gap: 4px; 
+            font-size: 10px; color: #a371f7; font-weight: bold;
+            background: rgba(255,255,255,0.05); padding: 1px 4px; border-radius: 3px; width: fit-content;
+        }
+        .trinket-slot { width: 16px; height: 16px; border-radius: 50%; overflow: hidden; border: 1px solid #a371f7; }
+        .trinket-img { width: 100%; height: 100%; display: block; }
+
+        /* ITENS */
+        .items-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; width: fit-content; margin-top: 1px; }
+        .item-slot { width: 24px; height: 24px; background: rgba(255,255,255,0.05); border: 1px solid #333; }
+        .item-img { width: 100%; height: 100%; display: block; }
+
+        .player-widget.is-dead .data-panel { filter: grayscale(100%); opacity: 0.5; border-color: #555; }
+        .player-widget.is-dead .death-timer { display: flex; }
+    </style>
+</head>
+<body>
+
+    <button id="open-config">⚙️ AJUSTAR HUD</button>
+
+    <div id="config-panel">
+        <div class="drag-handle" id="master-drag">✥ MOVER TUDO (ARRASTE)</div>
+        
+        <div class="control-group">
+            <div class="control-label"><span>Espaço Horizontal (Spread)</span><span id="val-spread">0</span></div>
+            <input type="range" id="inp-spread" min="0" max="1600" value="550">
+        </div>
+
+        <div class="control-group">
+            <div class="control-label"><span>Espaço Vertical (Gap)</span><span id="val-gap">0</span></div>
+            <input type="range" id="inp-gap" min="-50" max="350" value="70">
+        </div>
+
+        <div class="control-group">
+            <div class="control-label"><span>Tamanho (Scale)</span><span id="val-scale">1.0</span></div>
+            <input type="range" id="inp-scale" min="0.3" max="3.5" step="0.1" value="1.0">
+        </div>
+
+        <div class="btn-row">
+            <button class="btn btn-save" id="btn-save">💾 SALVAR E FECHAR</button>
+        </div>
+    </div>
+
+    <div id="master-anchor">
+        <div id="blue-container" class="team-container"></div>
+        <div id="red-container" class="team-container"></div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+
+        // CONFIGURAÇÃO GLOBAL
+        let CONFIG = {
+            masterX: window.innerWidth / 2,
+            masterY: window.innerHeight - 150,
+            spreadX: 550, 
+            gapY: 70,
+            scale: 1.0
+        };
+
+        // Carrega Salvo
+        try {
+            const saved = localStorage.getItem('hudConfig_v8_wide');
+            if(saved) CONFIG = JSON.parse(saved);
+        } catch(e){}
+
+        let isEditing = false;
+        let VER = "14.22.1"; 
+        let CDN = `https://ddragon.leagueoflegends.com/cdn/${VER}/img`;
+
+        // DOM Elements
+        const openBtn = document.getElementById('open-config');
+        const panel = document.getElementById('config-panel');
+        const saveBtn = document.getElementById('btn-save');
+        const dragHandle = document.getElementById('master-drag');
+        
+        const inpSpread = document.getElementById('inp-spread');
+        const inpGap = document.getElementById('inp-gap');
+        const inpScale = document.getElementById('inp-scale');
+        
+        const anchor = document.getElementById('master-anchor');
+        const blueCont = document.getElementById('blue-container');
+        const redCont = document.getElementById('red-container');
+
+        // --- INICIALIZAÇÃO ---
+        // Sincroniza inputs com a config carregada
+        inpSpread.value = CONFIG.spreadX;
+        inpGap.value = CONFIG.gapY;
+        inpScale.value = CONFIG.scale;
+        atualizarInputs();
+
+        criarWidgets();
+        aplicarConfig();
+
+        // --- CONTROLES DE MOUSE ---
+        openBtn.addEventListener('mouseenter', () => ipcRenderer.send('set-ignore-mouse-events', false));
+        openBtn.addEventListener('mouseleave', () => { if(!isEditing) ipcRenderer.send('set-ignore-mouse-events', true, { forward: true }); });
+        panel.addEventListener('mouseenter', () => ipcRenderer.send('set-ignore-mouse-events', false));
+
+        openBtn.onclick = () => {
+            isEditing = true;
+            document.body.classList.add('is-editing');
+            panel.classList.add('active');
+            openBtn.style.display = 'none';
+            ipcRenderer.send('set-ignore-mouse-events', false); // Captura total
+        };
+
+        saveBtn.onclick = () => {
+            isEditing = false;
+            document.body.classList.remove('is-editing');
+            panel.classList.remove('active');
+            openBtn.style.display = 'block';
+            ipcRenderer.send('set-ignore-mouse-events', true, { forward: true }); // Libera total
+            localStorage.setItem('hudConfig_v8_wide', JSON.stringify(CONFIG));
+        };
+
+        // Inputs (Range aumentado)
+        inpSpread.oninput = (e) => { CONFIG.spreadX = parseInt(e.target.value); aplicarConfig(); atualizarInputs(); };
+        inpGap.oninput = (e) => { CONFIG.gapY = parseInt(e.target.value); aplicarConfig(); atualizarInputs(); };
+        inpScale.oninput = (e) => { CONFIG.scale = parseFloat(e.target.value); aplicarConfig(); atualizarInputs(); };
+
+        function atualizarInputs() {
+            document.getElementById('val-spread').innerText = CONFIG.spreadX + 'px';
+            document.getElementById('val-gap').innerText = CONFIG.gapY + 'px';
+            document.getElementById('val-scale').innerText = CONFIG.scale + 'x';
+        }
+
+        // Arrastar Mestre
+        dragHandle.onmousedown = function(e) {
+            e.preventDefault();
+            let startX = e.clientX;
+            let startY = e.clientY;
+            let initX = CONFIG.masterX;
+            let initY = CONFIG.masterY;
+
+            function onMouseMove(ev) {
+                const dx = ev.clientX - startX;
+                const dy = ev.clientY - startY;
+                CONFIG.masterX = initX + dx;
+                CONFIG.masterY = initY + dy;
+                aplicarConfig();
+            }
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', () => document.removeEventListener('mousemove', onMouseMove), { once: true });
+        };
+
+        function aplicarConfig() {
+            // Âncora no centro/baixo
+            anchor.style.left = CONFIG.masterX + 'px';
+            anchor.style.top = CONFIG.masterY + 'px';
+            anchor.style.transform = `scale(${CONFIG.scale})`;
+
+            // Time Azul vai pra esquerda (-Spread)
+            blueCont.style.position = 'absolute';
+            blueCont.style.right = (CONFIG.spreadX) + 'px'; 
+            blueCont.style.top = '0px'; // Cresce pra baixo a partir da âncora? Ou pra cima?
+            // O HUD do LoL cresce pra CIMA (Sup -> Top) ou PRA BAIXO (Top -> Sup).
+            // Normalmente é fixo Top->Sup. Vamos alinhar 'bottom' para controlar a altura.
+            // Usando 'bottom' relative to anchor.
+            
+            // Para alinhar com os retratos laterais, é melhor 'top' negativo se a âncora estiver embaixo.
+            // Vamos usar 'top: auto; bottom: 0' dentro da ancora para crescer pra cima?
+            // Não, melhor centralizar na âncora.
+            
+            blueCont.style.top = 'auto'; 
+            blueCont.style.bottom = '0px'; 
+            blueCont.style.gap = CONFIG.gapY + 'px';
+            blueCont.style.alignItems = 'flex-end';
+
+            // Time Vermelho vai pra direita (+Spread)
+            redCont.style.position = 'absolute';
+            redCont.style.left = (CONFIG.spreadX) + 'px';
+            redCont.style.top = 'auto';
+            redCont.style.bottom = '0px';
+            redCont.style.gap = CONFIG.gapY + 'px';
+            redCont.style.alignItems = 'flex-start';
+        }
+
+        // --- GERAÇÃO DE WIDGETS ---
+        function criarWidgets() {
+            let htmlBlue = '', htmlRed = '';
+            // Ordem 0 a 4 (Top a Sup). Como usamos 'bottom: 0' e 'flex-direction: column', 
+            // o item 4 (Sup) fica embaixo. Se quiser inverter, use 'column-reverse'.
+            // O Padrão do LoL é Top no topo. Então precisamos inverter a ordem visual no HTML
+            // ou usar column-reverse se a âncora for a base.
+            // Vamos gerar na ordem normal.
+            
+            for(let i=0; i<5; i++) htmlBlue += getWidgetHTML('blue', i);
+            for(let i=0; i<5; i++) htmlRed += getWidgetHTML('red', i);
+            
+            blueCont.innerHTML = htmlBlue;
+            redCont.innerHTML = htmlRed;
+        }
+
+        function getWidgetHTML(side, idx) {
+            const id = `${side}-${idx}`;
+            return `
+                <div id="${id}" class="player-widget widget-${side}">
+                    <div class="portrait-hole">
+                        <div id="${id}-timer" class="death-timer">0</div>
+                    </div>
+                    <div class="data-panel">
+                        <div class="stats-row">
+                            <span>
+                                <span id="${id}-kda">0/0/0</span> 
+                                <span id="${id}-cs" class="cs-val">0cs</span>
+                            </span>
+                            <span id="${id}-gold" class="gold-val">0.0k</span>
+                        </div>
+                        <div class="vision-row">
+                            <div class="trinket-slot"><img id="${id}-trinket" class="item-img" style="display:none"></div>
+                            <span id="${id}-vis">0</span>
+                        </div>
+                        <div class="items-grid">
+                            ${[0,1,2,3,4,5].map(s => `<div class="item-slot"><img id="${id}-it${s}" class="item-img" style="display:none"></div>`).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- DADOS ---
+        async function atualizarVersao() {
+            try {
+                const res = await fetch('https://ddragon.leagueoflegends.com/api/versions.json');
+                const v = await res.json();
+                VER = v[0]; CDN = `https://ddragon.leagueoflegends.com/cdn/${VER}/img`;
+            } catch (e) {}
+        }
+        atualizarVersao();
+
+        ipcRenderer.on('atualizar-dados', (event, data) => {
+            if (!data || !data.players) return;
+            for (let i = 0; i < 5; i++) {
+                const blue = data.players[i];
+                const red = data.players[i + 5];
+                if (blue) updateWidget(blue, 'blue', i);
+                if (red) updateWidget(red, 'red', i);
+            }
+        });
+
+        function updateWidget(p, side, idx) {
+            const id = `${side}-${idx}`;
+            const widget = document.getElementById(id);
+            if (!widget) return;
+
+            setTxt(`${p.scores.kills}/${p.scores.deaths}/${p.scores.assists}`, `${id}-kda`);
+            setTxt(`${p.scores.creepScore}cs`, `${id}-cs`);
+            setTxt((estimarOuro(p)/1000).toFixed(1) + 'k', `${id}-gold`);
+            setTxt(`${p.scores.wardScore.toFixed(0)}`, `${id}-vis`);
+
+            const items = p.items || [];
+            for(let s=0; s<6; s++) {
+                const el = document.getElementById(`${id}-it${s}`);
+                if(el) {
+                    const item = items.find(x=>x.slot===s);
+                    if (item) {
+                        const path = `${CDN}/item/${item.itemID}.png`;
+                        if(!el.src.includes(String(item.itemID))) el.src = path;
+                        el.style.display = 'block';
+                    } else {
+                        el.style.display = 'none';
+                    }
+                }
+            }
+            
+            const trinketEl = document.getElementById(`${id}-trinket`);
+            const trinket = items.find(x=>x.slot===6);
+            if(trinket && trinketEl) {
+                const tPath = `${CDN}/item/${trinket.itemID}.png`;
+                if(!trinketEl.src.includes(String(trinket.itemID))) trinketEl.src = tPath;
+                trinketEl.style.display = 'block';
+            }
+
+            const timerEl = document.getElementById(`${id}-timer`);
+            if (p.isDead) {
+                widget.classList.add('is-dead');
+                timerEl.style.display = 'flex';
+                timerEl.innerText = p.respawnTimer.toFixed(0);
+            } else {
+                widget.classList.remove('is-dead');
+                timerEl.style.display = 'none';
+            }
+        }
+
+        function setTxt(txt, id) { const el = document.getElementById(id); if (el && el.innerText !== String(txt)) el.innerText = txt; }
+        function estimarOuro(p) {
+            if(!p) return 0;
+            if(p.currentGold !== undefined) return p.currentGold;
+            let t = 500 + (p.scores.creepScore*21) + (p.scores.kills*300);
+            if(p.items) p.items.forEach(i=>{if(i.price)t+=i.price});
+            return t;
+        }
+    </script>
+</body>
+</html>
